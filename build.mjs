@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const basePath = process.env.SITE_BASE_PATH || "";
+const outputDir = process.env.SITE_OUTPUT_DIR || "dist";
 const source = readFileSync("The-Best-Burgers-prototype.html", "utf8").replace("/* STOREFRONT_STYLES */", () => readFileSync("storefront.css", "utf8"));
 const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
 const nodes = {};
@@ -48,8 +49,8 @@ document.addEventListener("click", event=>{
   window.dispatchEvent(new Event("popstate"));
 });`;
 const client = script.replace(/^const path=.*$/m,router).replace(/^function go\(route\)\{if\(location.hash.*$/m,"").replace('"hashchange"','"popstate"').replace('pages[page]():missing("Страница не найдена");','pages[page]():missing("Страница не найдена");\n  for(const a of document.querySelectorAll(\'a[href^="#"]\')){const route=a.getAttribute("href").slice(1); if(route!=="main") a.href=toPublic(route); }\n  document.title=(main.querySelector("h1")?.textContent || "Меню")+" · The Best Burgers";');
-mkdirSync("dist",{recursive:true});
-writeFileSync("dist/app.js",client);
+mkdirSync(outputDir,{recursive:true});
+writeFileSync(outputDir+"/app.js",client);
 const routes=["home","menu",...Object.keys(products).map(k=>"product/"+k),...Object.keys(tabs).map(k=>"menu/"+k),"collection","companies","app","cart","address","checkout","account","account/orders","repeat/demo","search"];
 for(const route of [...routes,"404"]) {
   context.location.hash="#"+route;
@@ -59,8 +60,8 @@ for(const route of [...routes,"404"]) {
   const description=route.startsWith("product/")?item.description:"Меню The Best Burgers, состав блюд и варианты заказа.";
   const pathname=publicUrl(route);
   const html=links(source.replace(/<script>[\s\S]*?<\/script>/, `<script src="${basePath}/app.js" defer></script>`).replace(/<title>.*?<\/title>/,`<title>${title}</title><meta name="description" content="${description}"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta name="robots" content="noindex,nofollow"><link rel="canonical" href="https://thebestburger.ru${pathname}">`).replace('<header id="head"></header>',()=>`<header id="head" class="${nodes.head.className}">${nodes.head.innerHTML}</header>`).replace('<main id="main" tabindex="-1"></main>',()=>`<main id="main" tabindex="-1">${nodes.main.innerHTML}</main>`));
-  const dir="dist"+pathname;
+  const dir=outputDir+pathname;
   mkdirSync(dir,{recursive:true});
   writeFileSync(dir+"/index.html",html);
-  if (route === "404") writeFileSync("dist/404.html",html);
+  if (route === "404") writeFileSync(outputDir+"/404.html",html);
 }
