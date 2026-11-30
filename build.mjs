@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
+const basePath = process.env.SITE_BASE_PATH || "";
 const source = readFileSync("The-Best-Burgers-prototype.html", "utf8").replace("/* STOREFRONT_STYLES */", () => readFileSync("storefront.css", "utf8"));
 const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
 const nodes = {};
@@ -22,12 +23,15 @@ function publicUrl(route) {
   return route.startsWith("product/") ? "/menu/" + route.slice(8) : url(route);
 }
 function links(markup) {
-  return markup.replace(/href="#([^"]+)"/g, (all, route) => route === "main" ? all : 'href="' + publicUrl(route) + '"');
+  return markup.replace(/href="#([^"]+)"/g, (all, route) => route === "main" ? all : 'href="' + basePath + publicUrl(route) + '"');
 }
 const router = `
-const toPublic = route => route.startsWith("product/") ? "/menu/"+route.slice(8) : (${url.toString()})(route);
+const basePath = ${JSON.stringify(basePath)};
+const url = ${url.toString()};
+const publicUrl = ${publicUrl.toString()};
+const toPublic = route => basePath + publicUrl(route);
 const path = () => {
-  const parts = location.pathname.split("/").filter(Boolean);
+  const parts = location.pathname.slice(basePath.length).split("/").filter(Boolean);
   let [page,id] = parts;
   if(page==="menu" && id==="category") id=parts[2];
   else if(page==="menu" && id) page="product";
@@ -54,8 +58,9 @@ for(const route of [...routes,"404"]) {
   const title=(route.startsWith("product/")?item.name:route==="home"?"Твой бургер. Как ты любишь.":route==="companies"?"Кейтеринг":"Меню")+" · The Best Burgers";
   const description=route.startsWith("product/")?item.description:"Меню The Best Burgers, состав блюд и варианты заказа.";
   const pathname=publicUrl(route);
-  const html=links(source.replace(/<script>[\s\S]*?<\/script>/,'<script src="/app.js" defer></script>').replace(/<title>.*?<\/title>/,`<title>${title}</title><meta name="description" content="${description}"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta name="robots" content="noindex,nofollow"><link rel="canonical" href="https://thebestburger.ru${pathname}">`).replace('<header id="head"></header>',()=>`<header id="head" class="${nodes.head.className}">${nodes.head.innerHTML}</header>`).replace('<main id="main" tabindex="-1"></main>',()=>`<main id="main" tabindex="-1">${nodes.main.innerHTML}</main>`));
+  const html=links(source.replace(/<script>[\s\S]*?<\/script>/, `<script src="${basePath}/app.js" defer></script>`).replace(/<title>.*?<\/title>/,`<title>${title}</title><meta name="description" content="${description}"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta name="robots" content="noindex,nofollow"><link rel="canonical" href="https://thebestburger.ru${pathname}">`).replace('<header id="head"></header>',()=>`<header id="head" class="${nodes.head.className}">${nodes.head.innerHTML}</header>`).replace('<main id="main" tabindex="-1"></main>',()=>`<main id="main" tabindex="-1">${nodes.main.innerHTML}</main>`));
   const dir="dist"+pathname;
   mkdirSync(dir,{recursive:true});
   writeFileSync(dir+"/index.html",html);
+  if (route === "404") writeFileSync("dist/404.html",html);
 }
